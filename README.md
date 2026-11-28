@@ -212,6 +212,22 @@ report.
 | Web page says "Models not ready" | wait for the green status pill (~1 min) |
 | Very slow | close other apps; use the 3B model and `--no-tier2`; reduce `MAX_NEW_TOKENS` in `nov_config.py` |
 | Port 8000 busy | `.\run_app.ps1 -Port 8010` |
+| `OSError: [WinError -1073741795] Windows Error 0xc000001d` when the LLM loads | this CPU cannot run the prebuilt llama-cpp DLL (missing AVX2/AVX-512). Use the Ollama backend, see **7.1** below |
+
+### 7.1 CPU error `0xc000001d` → use Ollama (no compiler needed)
+The generator falls back to a local [Ollama](https://ollama.com/download) server automatically. Ollama picks the
+right build for the CPU at runtime. It is still the same quantised Llama, offline after one download.
+
+```powershell
+# 1. Install Ollama for Windows from https://ollama.com/download (it starts in the background)
+# 2. Download the model once (~2 GB; 16 GB laptop: ollama pull llama3.1:8b)
+ollama pull llama3.2:3b
+# 3. Run as usual - the log shows "[generator] using Ollama model ..."
+.\run_app.ps1                                # or: .\run_app.ps1 -Model llama-3.1-8b -Tier2
+```
+Optional: `$env:HALLU_LLM_BACKEND = "ollama"` forces Ollama. With Ollama the token-confidence score is not
+available (shown as "–"). Everything else works the same.
+
 
 ---
 

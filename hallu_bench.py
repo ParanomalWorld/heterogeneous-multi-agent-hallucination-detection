@@ -125,6 +125,23 @@ def prf(rows):
             "accuracy": round((tp + tn) / len(rows), 3), "n": len(rows)}
 
 
+def item_score(claims):
+    """Continuous hallucination score of an answer (0 = surely faithful .. 1 = surely hallucinated), for ROC/AUC.
+    Per claim: 1 - P(entail) when NLI ran; tier-0 only -> 1.0 numeric mismatch / 0.5 uncertain / 0.1 lexically supported."""
+    best = 0.0
+    for c in claims:
+        if c["status"] == "unchecked":
+            sc = 0.5
+        elif c["tier0"]["missing_numbers"]:
+            sc = 1.0
+        elif c.get("probs"):
+            sc = 1 - c["probs"]["entailment"]
+        else:
+            sc = {"LIKELY_SUPPORTED": 0.1, "SUPPORTED": 0.1}.get(c["label"], 0.5)
+        best = max(best, sc)
+    return round(best, 4) if claims else 1.0
+
+
 def run_policy(orch, ret, gen, items, policy, budget):
     rows, calls0 = [], dict(orch.verifier.calls)
     for it in items:
@@ -136,6 +153,7 @@ def run_policy(orch, ret, gen, items, policy, budget):
         pred = any(tp in FLAG_TYPES for tp in types) or not types
         main = next((tp for tp in types if tp in FLAG_TYPES), "SUPPORTED")
         rows.append({"id": it["id"], "type": it["type"], "label": it["label"], "pred": pred, "verdict": r["verdict"],
+                     "score": item_score(r["claims"]),
                      "pred_type": main, "type_ok": main == EXPECTED[it["type"]], "ms": round(ms, 1),
                      "plan": r["plan"], "degraded": r["budget_exceeded"],
                      "coverage": (sum(t != "UNCHECKED" for t in types) / len(types)) if types else 1.0})
@@ -203,8 +221,23 @@ def main():
     ap.add_argument("--seed", type=int, default=13); ap.add_argument("--mock-nli", action="store_true")
     ap.add_argument("--no-tier2", action="store_true"); ap.add_argument("--no-sweep", action="store_true")
     ap.add_argument("--policies", default="adaptive,always_full,heuristic_only")
+    ap.add_argument("--seeds-only", action="store_true", help="only run the multi-seed stability study")
+    ap.add_argument("--seeds", default="", help="e.g. 13,21,42,7,99 -> repeat on 5 independently sampled item sets "
+                                                "(mean +/- std, like k-fold); saved to results/bench_seeds.json")
     a = ap.parse_args()
     RESULTS.mkdir(exist_ok=True)
+    if a.seeds_only:
+        ret, gen = FixedRetriever(), FixedGenerator()
+        orch = Orchestrator(retriever=ret, generator=gen, mock_nli=a.mock_nli, load_tier2=not a.no_tier2)
+        orch.verifier.warmup(); RESULTS.mkdir(exist_ok=True); per_seed = []
+        for sd in [int(x) for x in (a.seeds or "13,21,42,7,99").split(",")]:
+            its = build_items(a.n, sd)
+            for pol in a.policies.split(","):
+                s_, _ = run_policy(orch, ret, gen, its, pol, None)
+                per_seed.append({"seed": sd, **s_}); print(f"seed {sd} {pol}: F1 {s_['f1']}")
+        json.dump({"per_seed": per_seed, "mock_nli": a.mock_nli},
+                  open(RESULTS / "bench_seeds.json", "w", encoding="utf-8"), indent=2)
+        return
     items = build_items(a.n, a.seed)
     counts = {t: sum(i["type"] == t for i in items) for t in EXPECTED}
     print(f"Built {len(items)} items: {counts}")
@@ -224,6 +257,15 @@ def main():
         for b in (0.5, 1.0, 2.0, 4.0, 8.0):   # must exceed RESERVE_PER_CLAIM_S to check anything
             s, _ = run_policy(orch, ret, gen, items, "adaptive", b); sweep.append(s)
             print(f"budget {b}s -> F1 {s['f1']}  degraded {s['degraded_share']}")
+    if a.seeds:
+        per_seed = []
+        for sd in [int(x) for x in a.seeds.split(",")]:
+            its = build_items(a.n, sd)
+            for pol in a.policies.split(","):
+                s_, _ = run_policy(orch, ret, gen, its, pol, None)
+                per_seed.append({"seed": sd, **s_}); print(f"seed {sd} {pol}: F1 {s_['f1']}")
+        json.dump({"per_seed": per_seed, "mock_nli": a.mock_nli},
+                  open(RESULTS / "bench_seeds.json", "w", encoding="utf-8"), indent=2)
     json.dump({"n_items": len(items), "counts": counts, "policies": summaries, "budget_sweep": sweep,
                "nli_tier1": orch.verifier.tier1.name, "mock_nli": a.mock_nli},
               open(RESULTS / "bench_summary.json", "w", encoding="utf-8"), indent=2, ensure_ascii=False)
