@@ -3,7 +3,8 @@ Usage:  python nli_selftest.py
 Good model: clear entailment pairs get entailment > 0.6, clear contradictions get contradiction > 0.6.
 If int8 accuracy is clearly lower than float32, keep int8 OFF (default). Report both rows in the paper (ablation).
 """
-import time, warnings
+import json, time, warnings
+from pathlib import Path
 warnings.filterwarnings("ignore")
 from hallu_config import NLI_TIER1
 from verifier_agent import NLIModel
@@ -20,6 +21,7 @@ PAIRS = [  # (premise, hypothesis, expected)
  ("अंगणवाडी सेविकांचे मानधन दरमहा रु. 10,000 करण्यात आले आहे.", "Anganwadi workers get Rs. 10,000 per month.", "entailment"),
 ]
 
+out = []
 for q in (False, True):
     m = NLIModel(NLI_TIER1, quantize=q)
     t = time.perf_counter()
@@ -32,3 +34,9 @@ for q in (False, True):
         print(f"{'OK ' if top == exp else 'XX '} exp={exp:<13} got={top:<13} "
               f"E={pr['entailment']:.2f} N={pr['neutral']:.2f} C={pr['contradiction']:.2f} | {h[:45]}")
     print(f"accuracy {ok}/{len(PAIRS)}")
+    out.append({"precision": "int8" if m.quantized else "float32", "correct": ok, "n": len(PAIRS),
+                "ms_per_pair": round(ms, 1),
+                "by_label": {lab: sum(max(pr, key=pr.get) == lab for (_, _, e), pr in zip(PAIRS, preds) if e == lab)
+                             for lab in ("entailment", "neutral", "contradiction")}})
+Path("results").mkdir(exist_ok=True)
+json.dump(out, open("results/nli_ablation.json", "w"), indent=2)

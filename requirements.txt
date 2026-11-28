@@ -12,4 +12,5 @@ langgraph>=0.2         # orchestration graph (falls back to built-in runner if m
 fastapi
 uvicorn
 matplotlib             # paper figures from hallu_bench.py
-# llama-cpp-python is installed separately with a prebuilt wheel (see SETUP.md / setup.ps1)
+# llama-cpp-python==0.3.36 is installed separately (prebuilt CPU wheel, see setup.ps1).
+# Pinned: 0.3.38 crashes with 0xc000001d (illegal instruction) on 12th/13th-gen Intel laptops.
