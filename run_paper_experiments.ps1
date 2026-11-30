@@ -10,10 +10,11 @@ function Run($title, [string[]]$cmd) {
     Write-Host "`n=== $title ===" -ForegroundColor Cyan
     & python @cmd; if ($LASTEXITCODE -ne 0) { throw "FAILED: $title" }
 }
-Run "1/6 NLI precision ablation"            @("nli_selftest.py")
-Run "2/6 Benchmark + ablation + budget sweep" (@("hallu_bench.py", "--n", "150") + $t2)
-Run "3/6 Stability over 5 random splits"     (@("hallu_bench.py", "--n", "80", "--seeds-only", "--seeds", "13,21,42,7,99") + $t2)
-Run "4/6 Query-wording robustness"          @("eval_paraphrase.py")
-Run "5/6 End-to-end with the real LLM"      (@("evaluate_e2e.py", "--model", $Model) + $t2)
-Run "6/6 Paper figures + tables"            @("make_paper_figures.py")
+Run "1/7 NLI precision ablation"            @("nli_selftest.py")
+Run "2/7 Benchmark + ablation + budget sweep" (@("hallu_bench.py", "--n", "150") + $t2)
+Run "3/7 Stability over 5 random splits"     (@("hallu_bench.py", "--n", "80", "--seeds-only", "--seeds", "13,21,42,7,99") + $t2)
+Run "4/7 Query-wording robustness"          @("eval_paraphrase.py")
+Run "5/7 End-to-end with the real LLM"      (@("evaluate_e2e.py", "--model", $Model) + $t2)
+Run "6/7 Threshold calibration (dev/test)"  @("calibrate_thresholds.py", "--n", "150")
+Run "7/7 Paper figures + tables"            @("make_paper_figures.py")
 Write-Host "`nDONE. Open paper_figures\ (PNG for Word, PDF for LaTeX), tables.md and captions.md" -ForegroundColor Green
